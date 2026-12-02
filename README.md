@@ -14,6 +14,10 @@ throughput and worst-case latency on-device.
 > are for use **only on your own isolated bench**. Do not use them on any network or vehicle you
 > do not own and control.
 
+## Demo
+![SOMEGuard detecting attacks live on the testbed](assets/demo.gif)
+
+
 ## What's here
 
 - **ECU emulators** (`ecu/`) — C++ `vsomeip` client and service with a cyclic event, legitimate
