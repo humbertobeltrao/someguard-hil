@@ -1,0 +1,14 @@
+HIL-SOME/IP dataset
+
+Copyright (c) 2026 Humberto B. Cunha-Junior and the SOMEGuard-HIL authors.
+
+This dataset is licensed under the Creative Commons Attribution 4.0 International
+License (CC BY 4.0). You are free to share and adapt the material for any purpose,
+including commercially, provided you give appropriate credit (cite the paper and the
+dataset DOI), link to the license, and indicate if changes were made.
+
+Full license text: https://creativecommons.org/licenses/by/4.0/legalcode
+Summary:          https://creativecommons.org/licenses/by/4.0/
+
+The attack captures are provided for security research. Use the attack tools in the
+companion repository only on systems you own and control.
