@@ -120,4 +120,4 @@ may carry its own license (e.g. CC BY 4.0) — see the dataset record.
 ## Acknowledgements
 
 Built on [vsomeip](https://github.com/COVESA/vsomeip) (COVESA) and the
-[CARLA](https://carla.org) simulator.
+[CARLA](https://carla.org) simulator from the [YES, CARLA CAN](https://github.com/luigiluz/yes-carla-can) repo.
