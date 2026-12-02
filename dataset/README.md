@@ -4,7 +4,7 @@ A hardware-in-the-loop intrusion-detection dataset for the automotive **SOME/IP*
 Automotive Ethernet. Traffic is generated on a physical testbed by SOME/IP ECUs driven by CARLA
 driving scenarios, and carries four protocol-level attacks with per-packet ground-truth labels.
 
-Companion code (testbed, generation, training, evaluation): `https://github.com/<user>/someguard-hil`.
+Companion code (testbed, generation, training, evaluation): `https://github.com/humbertobeltrao/someguard-hil`.
 Paper: see *Citation* below.
 
 ---
@@ -153,16 +153,17 @@ Captured on in-vehicle-class hardware (not an automotive-grade ECU).
 
 Released under **Creative Commons Attribution 4.0 International (CC BY 4.0)** — free to use and adapt with
 attribution. See `LICENSE.txt`. The attack captures are for research on your own systems.
+Archived on Zenodo: https://doi.org/10.5281/zenodo.24754084 (DOI `10.5281/zenodo.24754084`).
 
 ## 10. Citation
 
 ```
 H. B. Cunha-Junior, A. G. Silva-Filho, P. Freitas de Araujo-Filho, D. R. Campelo,
 "SOMEGuard: A GRU-Based Intrusion Detection Model for SOME/IP," <venue>, <year>.
-Dataset: HIL-SOME/IP, <DOI>.
+Dataset: HIL-SOME/IP, Zenodo, DOI 10.5281/zenodo.24754084.
 ```
 
 ## 11. Maintenance
 
 Maintained by the authors. Issues and questions via the companion repository:
-`https://github.com/<user>/someguard-hil`. Versioned; this is v1.0.
+`https://github.com/humbertobeltrao/someguard-hil`. Versioned; this is v1.0.
