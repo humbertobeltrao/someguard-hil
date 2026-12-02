@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+message: "If you use this testbed or the HIL-SOME/IP dataset, please cite the paper below."
+title: "SOMEGuard-HIL: hardware-in-the-loop testbed and evaluation for SOME/IP intrusion detection"
+authors:
+  - family-names: "Cunha-Junior"
+    given-names: "Humberto B."
+  - family-names: "Silva-Filho"
+    given-names: "Abel G."
+  - family-names: "Freitas de Araujo-Filho"
+    given-names: "Paulo"
+  - family-names: "Campelo"
+    given-names: "Divanilson R."
+repository-code: "https://github.com/<your-org-or-user>/someguard-hil"
+license: MIT
+preferred-citation:
+  type: article
+  title: "SOMEGuard: A GRU-Based Intrusion Detection Model for SOME/IP"
+  authors:
+    - family-names: "Cunha-Junior"
+      given-names: "Humberto B."
+    - family-names: "Silva-Filho"
+      given-names: "Abel G."
+    - family-names: "Freitas de Araujo-Filho"
+      given-names: "Paulo"
+    - family-names: "Campelo"
+      given-names: "Divanilson R."
+  journal: "<journal>"
+  year: <year>
+  doi: "<add DOI when available>"

@@ -1,0 +1,8 @@
+# Training, evaluation and analysis (laptop or Colab).
+# The on-device detector (someguard/live_ids.py on the Pi) needs only: numpy, ai-edge-litert
+# The attacker (notebook/attacker.py) needs: scapy (system python, run as root)
+# CARLA's python client is installed separately to match your CARLA server version.
+numpy
+tensorflow
+scikit-learn
+pandas

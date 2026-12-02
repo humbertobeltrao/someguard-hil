@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# C++ build
+ecu/build/
+*.o
+*.so
+
+# Data, models, logs (released separately, not in the repo)
+data/
+features/
+captures/
+*.pcap
+*.pcapng
+*.npz
+*.keras
+*.tflite
+model_*/
+preproc.json
+someguard_logs/
+loadtest/
+*_report.csv
+*_report.tex
+hil_distribution*.csv
+hil_distribution*.tex
+
+# Internal manuscript / review notes (keep out of the public repo)
+reviewer_response_*.md
+
+# OS / editor
+.DS_Store
+*.swp
+.idea/
+.vscode/

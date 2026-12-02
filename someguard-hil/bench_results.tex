@@ -1,0 +1,324 @@
+% ---------------------------------------------------------------------------
+% Hardware-in-the-loop validation of SOMEGuard.
+% Drop-in section for the Elsevier manuscript. Requires booktabs (already used by
+% the generated result tables). Adjust the \section level / label prefixes to fit.
+% All figures are from the bench runs of 2026-11; replace the testbed photo path.
+% ---------------------------------------------------------------------------
+
+\section{Hardware-in-the-loop validation}
+\label{sec:bench}
+
+To assess the feasibility of the deployment architecture of Fig.~\ref{fig:deployment}
+beyond offline evaluation, we built a physical testbed that reproduces the in-vehicle
+Ethernet environment and runs SOMEGuard on embedded, in-vehicle-class hardware. The
+testbed lets us (i)~generate live SOME/IP traffic driven by a realistic driving
+scenario, (ii)~inject the four protocol-level attacks on the wire, and (iii)~measure
+SOMEGuard's detection quality and inference latency on the target device rather than on
+a workstation GPU.
+
+\subsection{Testbed architecture}
+\label{sec:bench-arch}
+
+The testbed mirrors the components of Figs.~\ref{fig:invehicle} and~\ref{fig:deployment}
+with commodity hardware, as summarized in Table~\ref{tab:bench-hw}. Three Raspberry~Pi~5
+single-board computers act as Electronic Control Units (ECUs) and as the domain
+controller. ECU~A and ECU~B run the \texttt{vsomeip} implementation of SOME/IP: ECU~B
+offers a \emph{VehicleState} service (one request/response method and one cyclic
+event), and ECU~A consumes it, issuing requests whose rate follows the driving scenario
+and subscribing to the event.
+
+The third board plays the role of the domain controller. Rather than using a discrete
+automotive Ethernet switch, the two ECU links and the backbone link are joined by a
+Linux software bridge on this board, so that every frame exchanged between the ECUs
+traverses the controller exactly as it would through the integrated switch of
+Fig.~\ref{fig:deployment}. SOMEGuard runs on the same board, on two dedicated CPU cores,
+and reads the bridge in promiscuous mode; the remaining cores handle frame forwarding.
+This arrangement realizes, on commodity hardware, the paper's assumption that the IDS
+inspects traffic from within the domain controller without sitting in the data path:
+the kernel forwards frames whether or not the IDS process is running.
+
+A laptop hosts the CARLA driving simulator~\cite{carla}, the attacker, and the back-end
+logger. The simulator streams the ego vehicle's state (speed, throttle, brake, steering)
+to the ECUs over a separate wireless link, so that simulator traffic never appears on the
+monitored segment. The attacker is connected to the backbone port and, consistent with
+our threat model (Section~\ref{sec:threat}), observes legitimate ECU traffic and injects
+spoofed SOME/IP frames that reproduce the \emph{Error on Event}, \emph{Error on Error},
+and \emph{Missing Request} attacks; \emph{Missing Response} is produced by a compromised
+ECU~B that selectively suppresses its own responses. Every injected frame is crafted to
+match the impersonated ECU's addressing and network-layer fields, and both the attacker
+and ECU~B emit timestamped ground-truth logs. All machines are time-synchronized
+(sub-millisecond offset), so that each logged attack event is matched to its captured
+packet for exact per-packet labeling.
+
+\begin{table}[t]
+\centering
+\caption{Mapping of the deployment architecture (Fig.~\ref{fig:deployment}) to the testbed.}
+\label{tab:bench-hw}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Architectural element & Testbed hardware & Role \\
+\midrule
+ECU                      & Raspberry Pi 5 ($\times 2$)         & \texttt{vsomeip} client / service \\
+Domain controller        & Raspberry Pi 5                      & Linux bridge (switch) + SOMEGuard \\
+Automotive Ethernet switch & Linux software bridge             & Forwards and exposes all frames \\
+Backbone / telematics    & Laptop (GPU)                        & CARLA, attacker, back-end logger \\
+SOME/IP stack            & \texttt{vsomeip} (COVESA)           & SOME/IP over UDP, service discovery \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Data collection}
+\label{sec:bench-data}
+
+We recorded several capture sessions under varied conditions: different CARLA towns and
+traffic seeds, different ECU request and event periods, and both attack and
+attack-free sessions. Each attack session follows a fixed schedule that alternates
+intervals of normal traffic with one attack type at a time, so that every attack is
+observed in isolation and against a realistic normal background that includes legitimate
+SOME/IP error responses. Captures are taken on the controller's bridge and converted into
+the same representation used for the public datasets: one feature vector per SOME/IP
+packet formed from the first 58 header bytes (Ethernet, IPv4, UDP, and the SOME/IP header,
+excluding the payload), grouped into sliding windows of 128 packets with stride~5 and
+labeled with the attack class present in the window. Window labels are derived from the
+synchronized ground-truth logs; across all sessions every logged attack event was matched
+to a captured packet, with no unmatched events. We refer to the resulting dataset as
+\mbox{HIL-SOME/IP}.
+
+In total the dataset comprises 53{,}104 windows. We evaluate under two protocols.
+In the \emph{mixed} protocol, disjoint 3{,}000-packet blocks of every session are
+partitioned 70/10/20 into training, validation, and test sets, so that no window overlaps
+split boundaries; Table~\ref{tab:hil-distribution} reports the resulting per-class
+distribution (training and validation combined). In the \emph{held-out-session} protocol,
+two entire sessions are withheld for testing, giving 42{,}568 training/validation windows
+and 10{,}536 test windows drawn exclusively from sessions unseen during training.
+
+\begin{table}[t]
+\centering
+\caption{Per-class distribution of the HIL-SOME/IP dataset (window counts, training and
+validation combined) under the mixed split.}
+\label{tab:hil-distribution}
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+ & \multicolumn{2}{c}{HIL-SOME/IP} \\
+\cmidrule(lr){2-3}
+Class & Train/Val & Test \\
+\midrule
+Normal           & 30{,}501 & 4{,}720 \\
+Error on Event   & 3{,}800  & 957 \\
+Error on Error   & 3{,}506  & 750 \\
+Missing Request  & 3{,}902  & 746 \\
+Missing Response & 3{,}468  & 754 \\
+\midrule
+Total            & 45{,}177 & 7{,}927 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Detection results}
+\label{sec:bench-detection}
+
+We trained the SOMEGuard model (GRU(128)--GRU(64)--Dense(64), identical to
+Section~\ref{sec:detection}) on HIL-SOME/IP under the two protocols defined in
+Section~\ref{sec:bench-data}: the \emph{mixed} block split, and the stricter
+\emph{held-out-session} split, which measures generalization to traffic the model has never
+seen (the two withheld sessions are one attack session and one attack-free session).
+Table~\ref{tab:bench-detection} reports the results.
+
+\begin{table}[t]
+\centering
+\caption{SOMEGuard detection on the testbed, per class and overall. Mixed: block split
+across all sessions; Held-out: two complete sessions used only for testing.}
+\label{tab:bench-detection}
+\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & \multicolumn{2}{c}{Mixed split} & \multicolumn{2}{c}{Held-out sessions} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Class & Recall & Precision & Recall & Precision \\
+\midrule
+Normal            & 1.000 & 0.999 & 1.000 & 1.000 \\
+Error on Event    & 1.000 & 1.000 & 1.000 & 1.000 \\
+Error on Error    & 1.000 & 1.000 & 1.000 & 1.000 \\
+Missing Request   & 0.997 & 1.000 & 1.000 & 1.000 \\
+Missing Response  & 0.993 & 1.000 & 1.000 & 1.000 \\
+\midrule
+Macro F1          & \multicolumn{2}{c}{0.999} & \multicolumn{2}{c}{1.000} \\
+Detection rate    & \multicolumn{2}{c}{0.998} & \multicolumn{2}{c}{1.000} \\
+False alarm rate  & \multicolumn{2}{c}{0.000} & \multicolumn{2}{c}{0.000} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Under the mixed protocol, SOMEGuard reaches a macro F1 of 0.999 over 7{,}927 test windows,
+with no normal window misclassified as an attack (false alarm rate~0) and only seven
+attack windows out of 3{,}207 missed---two \emph{Missing Request} and five
+\emph{Missing Response} windows read as normal. No attack was ever confused with a
+different attack. Under the held-out-session protocol, all 10{,}536 test windows are
+classified correctly, including an entire attack-free session that produced no false
+alarms. The near-perfect scores are expected and should be read with care: the testbed
+carries a single service between two ECUs, so its traffic is far more regular than the
+multi-ECU public datasets of Section~\ref{sec:results}, on which the same model scores
+substantially lower. The purpose of the testbed is therefore not to present a harder
+benchmark, but to show that SOMEGuard detects all four attacks in live traffic on
+in-vehicle-class hardware, and that detection generalizes to unseen sessions.
+
+\subsection{Comparison with baseline architectures on the testbed}
+\label{sec:bench-baselines}
+
+To check that the architecture choice carries over to the testbed, we trained the same
+baselines used in Section~\ref{sec:results}---the simple recurrent model of~[1], an LSTM,
+and the attention-based model of~[3]---from scratch on the bench data, under the identical
+split, preprocessing and training budget as SOMEGuard, over three random seeds. We report
+both the mixed-split and the held-out-session protocols. Table~\ref{tab:bench-baselines}
+summarizes the macro F1 (mean~$\pm$~standard deviation and the worst seed), parameter
+count, and single-window CPU inference time.
+
+SOMEGuard (GRU) is the strongest and by far the most stable model under both protocols,
+reaching a macro F1 of 0.999 with negligible seed variance, whereas the baselines trained
+under identical conditions are both weaker and less consistent. Under the harder
+held-out-session protocol the gap widens: the attention-based model of~[3] drops to 0.75,
+and the simple-recurrent~[1] and LSTM models not only score lower but become unstable
+across seeds---the LSTM's worst seed collapses to 0.08, i.e.\ it degenerates to predicting a
+single class on some initializations, a failure mode SOMEGuard never exhibits (worst seed
+0.999). SOMEGuard is also the most efficient recurrent option: measured in a common CPU environment
+for comparability (distinct from the on-device figures of
+Section~\ref{sec:bench-latency}), it classifies a window in 4.26~ms, faster than the
+attention model (5.89~ms) and an order of magnitude faster than the simple-recurrent
+baseline of~[1] (46~ms), which lacks an optimized recurrent kernel. Because the
+testbed traffic is more regular than the public datasets, absolute scores are high for the
+better models; the informative result is the consistent ranking and the stability of
+SOMEGuard under identical training, which corroborates on real hardware the architecture
+comparison of Section~\ref{sec:results}.
+
+\begin{table}[t]
+\centering
+\caption{Baseline architectures trained on the testbed data under the same split,
+preprocessing and budget as SOMEGuard (3 seeds). Macro F1 as mean~$\pm$~std (worst seed in
+parentheses) for the mixed and held-out-session protocols; single-window CPU inference time.}
+\label{tab:bench-baselines}
+\small
+\begin{tabular}{@{}lrrll r@{}}
+\toprule
+Model & Params & Size & \multicolumn{1}{c}{Macro F1 (mixed)} & \multicolumn{1}{c}{Macro F1 (held-out)} & Lat. \\
+ & & (KB) & & & (ms) \\
+\midrule
+SimpleRNN of~[1]      & 6{,}115   & 24  & 0.45 $\pm$ 0.23 (0.27) & 0.24 $\pm$ 0.13 (0.08) & 46.0 \\
+LSTM                  & 149{,}637 & 585 & 0.83 $\pm$ 0.27 (0.51) & 0.54 $\pm$ 0.45 (0.08) & 4.33 \\
+Attention of~[3]      & 4{,}005   & 16  & 0.84 $\pm$ 0.04 (0.79) & 0.75 $\pm$ 0.04 (0.71) & 5.89 \\
+GRU (SOMEGuard)       & 113{,}925 & 445 & \textbf{0.999 $\pm$ 0.001 (0.999)} & \textbf{0.999 $\pm$ 0.000 (0.999)} & 4.26 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{On-device inference latency}
+\label{sec:bench-latency}
+
+For deployment, the trained model is exported to a quantized \mbox{TFLite} representation;
+on a held-out check its predicted class matched the full-precision model on every window.
+SOMEGuard then runs on the domain-controller board, classifying one window at a time as
+packets arrive. Table~\ref{tab:bench-latency} compares the resulting per-window inference
+time with the workstation figures of Table~\ref{tab:inference}. On the Raspberry~Pi~5,
+SOMEGuard classifies a window in 4.25~ms on average (99th percentile 4.31~ms), and the
+end-to-end latency from the last packet of a window to the decision is 4.39~ms on average
+(99th percentile 4.45~ms). This single-window latency on an embedded board is comparable
+to---indeed slightly below---single-window inference on the workstation CPU, and it is far
+shorter than the interval at which windows arrive, so the detector keeps pace with live
+traffic while leaving CPU headroom for frame forwarding. These results confirm that the
+GRU-based design is light enough for in-vehicle deployment.
+
+\begin{table}[t]
+\centering
+\caption{SOMEGuard per-window inference latency: workstation (from
+Table~\ref{tab:inference}) versus the embedded domain-controller board.}
+\label{tab:bench-latency}
+\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Platform & Mode & ms/window \\
+\midrule
+Workstation GPU            & batched         & 0.085 \\
+Workstation CPU            & single window   & 4.833 \\
+Raspberry Pi 5 (on device) & single window   & 4.253 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Throughput, worst-case latency, and overhead}
+\label{sec:bench-load}
+
+To characterize real-time behaviour under load, we drove benign SOME/IP traffic onto the
+bench at a sweep of offered packet rates (100--10{,}000~pkt/s, 60~s per rate) while
+SOMEGuard ran on the domain-controller board, and recorded, per rate, the sustained
+processing rate, the number of frames the capture path dropped, the per-window inference
+and end-to-end detection latency including the \emph{maximum}, and the CPU and memory
+footprint. Table~\ref{tab:bench-load} reports the results.
+
+Up to 1{,}000~pkt/s the board processed every frame with no capture drops, and the
+worst-case (maximum) inference latency over the whole run stayed at 4.10~ms, with a
+worst-case end-to-end detection latency (last packet of a window to decision) of 4.42~ms;
+at this rate SOMEGuard used about 118\% of one of its two pinned cores and 68~MB of
+resident memory, leaving the remaining cores free for frame forwarding. Beyond
+1{,}000~pkt/s the sustained processing rate saturated near 1{,}440~pkt/s and the capture
+path began dropping frames, which identifies the throughput ceiling of this
+implementation on this hardware. Repeating the sweep with superimposed micro-bursts
+(four times the nominal rate for 20~ms every 2~s) left the ceiling and the worst-case
+latency essentially unchanged (worst-case detection 4.42~ms, no drops up to
+1{,}000~pkt/s), indicating robustness to bursty arrivals.
+
+Two observations qualify these numbers. First, at the saturation point the two cores were
+not fully utilised ($\approx$170\%), so the ceiling is set by the single-threaded,
+Python-based reference capture-and-feature path together with the per-window inference at
+stride~5, rather than by the GRU itself---a single window is classified in roughly
+3.2~ms. A native capture implementation or a larger stride would raise the ceiling
+without changing the model. Second, mean inference latency is slightly higher at the
+lowest rate (4.0~ms at 100~pkt/s versus 3.2~ms at 1{,}000~pkt/s) because the CPU governor
+reduces the clock under light load; fixing the governor to a performance profile removes
+this effect. Even so, the worst-case latency remains well below the interval at which
+detection windows arrive at the sustainable rate, confirming real-time operation with
+margin on in-vehicle-class hardware.
+
+\begin{table}[t]
+\centering
+\caption{SOMEGuard on the domain-controller board under a steady SOME/IP load sweep:
+sustained processing rate, latency (including worst case), and capture drops. Zero drops
+up to 1{,}000~pkt/s; beyond it the processing rate saturates and frames are dropped.}
+\label{tab:bench-load}
+\small
+\begin{tabular}{@{}rrrrrrr@{}}
+\toprule
+Offered & Proc. & Win. & \multicolumn{3}{c}{Inference (ms)} & Drops \\
+\cmidrule(lr){4-6}
+(pkt/s) & (pkt/s) & /s & mean & p99.9 & max & \\
+\midrule
+100    & 100   & 20  & 4.02 & 4.09 & 4.10 & 0 \\
+500    & 500   & 100 & 3.57 & 3.73 & 3.74 & 0 \\
+1{,}000  & 1{,}000 & 200 & 3.20 & 3.27 & 3.49 & 0 \\
+2{,}000  & 1{,}440 & 288 & 3.20 & 3.28 & 3.50 & 24{,}707 \\
+5{,}000  & 1{,}437 & 287 & 3.21 & 3.29 & 3.60 & 203{,}651 \\
+10{,}000 & 1{,}434 & 287 & 3.22 & 3.30 & 3.58 & 489{,}098 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Discussion}
+\label{sec:bench-discussion}
+
+The hardware-in-the-loop evaluation complements the offline results in two ways. First,
+it validates the end-to-end pipeline of Fig.~\ref{fig:blockdiagram}---capture, feature
+extraction, windowing, classification, and notification---on live traffic rather than on
+pre-recorded datasets, including the escalating notification stage, which raised the
+expected severity for each attack class. Second, it provides latency measured on the
+target device, closing the gap between the inference-time analysis of
+Section~\ref{sec:results}, obtained on a workstation, and the in-vehicle setting the method
+targets, and it quantifies sustained throughput, worst-case latency, and processing
+overhead under a controlled load sweep. Two limitations remain. The first is traffic
+diversity: the testbed exercises a single service between two ECUs, whereas a production
+vehicle hosts many interacting services across domains; extending the testbed with
+additional ECUs and services, and repeating the evaluation as the number of concurrent
+services grows, is left for future work. The second is that the Raspberry~Pi~5, while
+representative of in-vehicle embedded compute, is not an automotive-grade, safety-certified
+SoC; the small model size ($\approx$114k parameters) and the measured headroom indicate
+that the approach ports to a production automotive controller such as the NXP~S32G, which
+we leave for future work.
