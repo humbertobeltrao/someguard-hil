@@ -45,7 +45,12 @@ A Raspberry Pi 5 acts as the domain controller: a Linux software bridge forwards
 the ECUs and the backbone, and SOMEGuard captures it on the bridge in promiscuous mode. See
 [`docs/RUNBOOK.md`](docs/RUNBOOK.md) for wiring, addresses and the full procedure.
 
-[![SOMEGuard HIL testbed](assets/someguard-bench-illustration.png)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/testbed-dark.png">
+    <img alt="SOMEGuard HIL testbed" src="assets/testbed-light.png" width="700">
+  </picture>
+</p>
 
 ## Repository layout
 
